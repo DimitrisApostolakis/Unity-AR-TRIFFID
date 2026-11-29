@@ -1547,7 +1547,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SplatMapIconTester
   geoJsonPath: Assets/Coordinates/GeoJSON.json
-  transformJsonPath: Assets/Scenes/PUI/forestroad.transform_colmap_to_enu.json
+  transformJsonPath: Assets/Scenes/PUI/end-to-end-detect-detections1.transform_colmap_to_enu.json
   saveFilePath: Coordinates/GeoJSON_updated.json
   useSharedTransformPathJson: 0
   sharedTransformPathsJsonFile: project_paths.json
@@ -1556,7 +1556,7 @@ MonoBehaviour:
   mapTransform: {fileID: 7445111624485839415}
   nodePrefab: {fileID: 2293199729852364434, guid: fd6145406c77b394dbe622108ba7df3c, type: 3}
   lineMaterial: {fileID: 0}
-  lineThickness: 0.01
+  lineThickness: 0.006
   colorPalette:
   - {r: 0, g: 1, b: 1, a: 1}
   - {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
@@ -1569,7 +1569,7 @@ MonoBehaviour:
     prefab: {fileID: 7781739100444230078, guid: a15d70160cd349d41ab9ac73d1fbbc77, type: 3}
   - name: debris
     prefab: {fileID: 310908253417621625, guid: 63149498445c32a40a2a06360aae2635, type: 3}
-  - name: holes
+  - name: building
     prefab: {fileID: 310908253417621625, guid: 7c9fe59da568a4e44b4f91e2edde401c, type: 3}
   - name: water
     prefab: {fileID: 310908253417621625, guid: 573eabd9736c8ec41ac318963ba9eb44, type: 3}
@@ -4771,7 +4771,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_Asset: {fileID: 0}
   m_LoadAssetFromPath: 1
-  m_AssetPath: Assets/Scenes/PUI/forestroad.asset
+  m_AssetPath: Assets/Scenes/PUI/end-to-end-detect-detections1.asset
   m_InputPathRoot: 0
   m_UseSharedAssetPathJson: 0
   m_SharedAssetPathsJsonFile: project_paths.json
@@ -11030,7 +11030,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ea4161051211ea14c9c2226fc4fc7caa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MeshPathJsonLoader
-  meshPath: Assets/Scenes/PUI/forestroad.obj
+  meshPath: Assets/Scenes/PUI/end-to-end-detect-detections1.obj
   inputPathRoot: 0
   useSharedMeshPathJson: 0
   sharedMeshPathsJsonFile: project_paths.json
@@ -15127,7 +15127,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ColmapGaussianRotationAligner
   gaussianRenderer: {fileID: 7445111624485839415}
   mapColliderSync: {fileID: 8639312474488748069}
-  transformJsonPath: Assets/Scenes/PUI/forestroad.transform_colmap_to_enu.json
+  transformJsonPath: Assets/Scenes/PUI/end-to-end-detect-detections1.transform_colmap_to_enu.json
   inputPathRoot: 0
   useSharedTransformPathJson: 0
   sharedTransformPathsJsonFile: project_paths.json
@@ -16070,8 +16070,8 @@ MonoBehaviour:
     iconSprite: {fileID: 21300000, guid: e74719c19bb7a4d4c89ed91ca29bdc09, type: 3}
   - className: debris
     iconSprite: {fileID: 21300000, guid: e26256432ecf61c49ae6476cd7a80583, type: 3}
-  - className: hole
-    iconSprite: {fileID: 21300000, guid: ce37975ec492a9648b6785772aa69654, type: 3}
+  - className: building
+    iconSprite: {fileID: 21300000, guid: ca55b277276117c48b17ec6e2637fed1, type: 3}
   - className: water
     iconSprite: {fileID: 21300000, guid: d7404392e97519d4991a0773b63e7873, type: 3}
   - className: barrel

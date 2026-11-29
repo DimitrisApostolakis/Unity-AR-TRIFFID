@@ -180,6 +180,12 @@ public class TriffidNotification : MonoBehaviour
 
     public static bool Show(NotificationKind kind, string message, string title, bool quiet)
     {
+        using (FrameHitchMonitor.Measure("Notification.Show"))
+            return ShowCore(kind, message, title, quiet);
+    }
+
+    private static bool ShowCore(NotificationKind kind, string message, string title, bool quiet)
+    {
         if (string.IsNullOrWhiteSpace(message) || !Application.isPlaying)
             return false;
 

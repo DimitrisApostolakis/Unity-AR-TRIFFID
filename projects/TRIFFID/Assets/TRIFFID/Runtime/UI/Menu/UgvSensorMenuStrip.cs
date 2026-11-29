@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MixedReality.Toolkit.UX;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,6 +17,13 @@ using UnityEngine.UI;
 // it was reached earlier, with the age of that alert; grey, no data yet.
 // A cell glows briefly when a new alert for it arrives.
 //
+// Each cell is a button (UgvSensorSettings.muteFromMenuStrip): pressing it
+// mutes that reading, so it shows no alert cards and no glow, and a MUTED tag
+// appears on the cell; pressing it again unmutes it. The value, colour and
+// age keep updating while muted. The press depth is taken from the menu's own
+// buttons, so poke, ray and gaze-pinch behave as they do on the rest of the
+// menu.
+//
 // Like MenuCellStyle it attaches itself at runtime and finds the menu by
 // object name, so no prefab or scene is edited. It makes room by adding the
 // strip height to the top padding of the menu's own layout group; the menu's
@@ -28,10 +36,23 @@ public class UgvSensorMenuStrip : MonoBehaviour
     private const string StripName = "UGV Sensors";
     private const float AgeRefreshSeconds = 1f;
     private const float GlowPeakAlpha = 0.3f;
+    private const string MutedTagText = "MUTED";
+
+    // Press depth of the menu's buttons, in menu space, used when the menu
+    // has no button to copy it from. Same values as the menu prefab.
+    private const float DefaultStartPushPlane = -8.392723f;
+    private const float DefaultEndPushPlane = -0.67f;
 
     private sealed class Cell
     {
         public UgvSensorDefinition definition;
+        public RectTransform rect;
+        public Image plate;
+        public PressableButton button;
+        public BoxCollider collider;
+        public Vector2 colliderFitSize;
+        public TextMeshProUGUI mutedTag;
+        public bool muted;
         public Image accent;
         public Image glow;
         public TextMeshProUGUI caption;
@@ -104,6 +125,9 @@ public class UgvSensorMenuStrip : MonoBehaviour
 
         TMP_FontAsset font = ChooseFont(menu, strip);
 
+        float startPushPlane, endPushPlane;
+        MenuPushPlanes(menu, strip, out startPushPlane, out endPushPlane);
+
         List<UgvSensorDefinition> sensors = settings.sensors;
         int count = sensors.Count;
         float halfSpace = settings.cellSpacing * 0.5f;
@@ -117,9 +141,13 @@ public class UgvSensorMenuStrip : MonoBehaviour
             cellRect.anchorMax = new Vector2((float)(i + 1) / count, 1f);
             cellRect.offsetMin = new Vector2(i == 0 ? 0f : halfSpace, 0f);
             cellRect.offsetMax = new Vector2(i == count - 1 ? 0f : -halfSpace, 0f);
-            cells.Add(BuildCell(cellRect, sensors[i], font));
+            Cell cell = BuildCell(cellRect, sensors[i], font);
+            if (settings.muteFromMenuStrip)
+                MakePressable(cell, menu, startPushPlane, endPushPlane);
+            cells.Add(cell);
         }
 
+        ApplyMuted();
         Refresh();
     }
 
@@ -145,11 +173,11 @@ public class UgvSensorMenuStrip : MonoBehaviour
 
     private Cell BuildCell(RectTransform cellRect, UgvSensorDefinition definition, TMP_FontAsset font)
     {
-        Cell cell = new Cell { definition = definition };
+        Cell cell = new Cell { definition = definition, rect = cellRect };
 
-        Image plate = cellRect.gameObject.AddComponent<Image>();
-        plate.color = settings.cellPlateColor;
-        plate.raycastTarget = false;
+        cell.plate = cellRect.gameObject.AddComponent<Image>();
+        cell.plate.color = settings.cellPlateColor;
+        cell.plate.raycastTarget = false;
 
         cell.glow = NewImage("Glow", cellRect);
         Stretch(cell.glow.rectTransform, 0f, 0f, 1f, 1f);
@@ -169,7 +197,99 @@ public class UgvSensorMenuStrip : MonoBehaviour
 
         cell.caption.text = UgvSensorText.Name(definition, definition.key).ToUpperInvariant();
         cell.value.fontStyle = FontStyles.Bold;
+
+        // Right end of the caption line; the caption makes room while it shows.
+        cell.mutedTag = NewText("Muted", cellRect, font, settings.captionFontSize, 0.68f, 1f);
+        cell.mutedTag.enableAutoSizing = false;
+        cell.mutedTag.fontSize = settings.captionFontSize;
+        cell.mutedTag.fontStyle = FontStyles.Bold;
+        cell.mutedTag.alignment = TextAlignmentOptions.MidlineRight;
+        cell.mutedTag.overflowMode = TextOverflowModes.Overflow;
+        cell.mutedTag.color = settings.mutedTagColor;
+        cell.mutedTag.text = MutedTagText;
+        cell.mutedTag.gameObject.SetActive(false);
         return cell;
+    }
+
+    // A collider over the cell and an MRTK button on it, pressed to the same
+    // depth as the menu's buttons. The collider is added first so the button
+    // finds it when it wakes.
+    private void MakePressable(Cell cell, RectTransform menu, float menuStartPlane, float menuEndPlane)
+    {
+        float start = MenuDepthToLocal(menu, cell.rect, menuStartPlane);
+        float end = MenuDepthToLocal(menu, cell.rect, menuEndPlane);
+
+        cell.collider = cell.rect.gameObject.AddComponent<BoxCollider>();
+        cell.collider.center = new Vector3(0f, 0f, (start + end) * 0.5f);
+        cell.collider.size = new Vector3(1f, 1f, Mathf.Max(0.01f, Mathf.Abs(end - start)));
+        cell.colliderFitSize = Vector2.zero;
+        FitCollider(cell);
+
+        cell.button = cell.rect.gameObject.AddComponent<PressableButton>();
+        cell.button.DistanceSpaceMode = PressableButton.SpaceMode.Local;
+        cell.button.StartPushPlane = start;
+        cell.button.EndPushPlane = end;
+
+        string key = cell.definition.key;
+        cell.button.OnClicked.AddListener(() => UgvSensorMute.Toggle(key));
+    }
+
+    // The press depth of the first menu button, carried into menu space.
+    private static void MenuPushPlanes(RectTransform menu, RectTransform strip, out float start, out float end)
+    {
+        start = DefaultStartPushPlane;
+        end = DefaultEndPushPlane;
+
+        foreach (PressableButton template in menu.GetComponentsInChildren<PressableButton>(true))
+        {
+            if (template == null || template.transform.IsChildOf(strip) || template.DistanceSpaceMode != PressableButton.SpaceMode.Local)
+                continue;
+
+            Transform t = template.transform;
+            start = menu.InverseTransformPoint(t.TransformPoint(new Vector3(0f, 0f, template.StartPushPlane))).z;
+            end = menu.InverseTransformPoint(t.TransformPoint(new Vector3(0f, 0f, template.EndPushPlane))).z;
+            return;
+        }
+    }
+
+    private static float MenuDepthToLocal(RectTransform menu, Transform target, float menuZ)
+    {
+        Vector3 world = menu.TransformPoint(new Vector3(0f, 0f, menuZ));
+        return target.InverseTransformPoint(world).z;
+    }
+
+    // The cell is sized by its anchors, so its size is known only once the
+    // menu has been laid out; the collider follows whenever it changes.
+    private static void FitCollider(Cell cell)
+    {
+        if (cell.collider == null)
+            return;
+
+        Rect rect = cell.rect.rect;
+        if (rect.size == cell.colliderFitSize)
+            return;
+
+        cell.colliderFitSize = rect.size;
+        cell.collider.center = new Vector3(rect.center.x, rect.center.y, cell.collider.center.z);
+        cell.collider.size = new Vector3(rect.width, rect.height, cell.collider.size.z);
+    }
+
+    private void ApplyMuted()
+    {
+        foreach (Cell cell in cells)
+        {
+            cell.muted = UgvSensorMute.IsMuted(cell.definition.key);
+            cell.mutedTag.gameObject.SetActive(cell.muted);
+
+            float right = cell.muted ? cell.mutedTag.GetPreferredValues(MutedTagText).x + 3f : 1.5f;
+            cell.caption.rectTransform.offsetMax = new Vector2(-right, 0f);
+
+            if (cell.muted)
+            {
+                cell.glowLeft = 0f;
+                SetAlpha(cell.glow, 0f);
+            }
+        }
     }
 
     private void OnEnable()
@@ -178,16 +298,27 @@ public class UgvSensorMenuStrip : MonoBehaviour
         UgvSensorMonitor.Changed += Refresh;
         UgvSensorMonitor.AlertsArrived -= OnAlertsArrived;
         UgvSensorMonitor.AlertsArrived += OnAlertsArrived;
+        UgvSensorMute.Changed -= OnMuteChanged;
+        UgvSensorMute.Changed += OnMuteChanged;
 
         // A menu reopened after a while shows current values and ages at once.
         if (settings != null)
+        {
+            ApplyMuted();
             Refresh();
+        }
     }
 
     private void OnDisable()
     {
         UgvSensorMonitor.Changed -= Refresh;
         UgvSensorMonitor.AlertsArrived -= OnAlertsArrived;
+        UgvSensorMute.Changed -= OnMuteChanged;
+    }
+
+    private void OnMuteChanged()
+    {
+        ApplyMuted();
     }
 
     private void Update()
@@ -198,6 +329,13 @@ public class UgvSensorMenuStrip : MonoBehaviour
 
         foreach (Cell cell in cells)
         {
+            FitCollider(cell);
+
+            bool pointedAt = cell.button != null && (cell.button.isSelected || cell.button.IsActiveHovered.Active);
+            cell.plate.color = pointedAt ? settings.cellHoverPlateColor
+                : cell.muted ? settings.cellMutedPlateColor
+                : settings.cellPlateColor;
+
             if (cell.glowLeft <= 0f)
                 continue;
 
@@ -213,11 +351,17 @@ public class UgvSensorMenuStrip : MonoBehaviour
 
         foreach (UgvSensorAlert alert in batch.alerts)
             foreach (Cell cell in cells)
-                if (string.Equals(cell.definition.key, alert.sensor, StringComparison.OrdinalIgnoreCase))
+                if (!cell.muted && string.Equals(cell.definition.key, alert.sensor, StringComparison.OrdinalIgnoreCase))
                     cell.glowLeft = settings.newAlertGlowSeconds;
     }
 
     private void Refresh()
+    {
+        using (FrameHitchMonitor.Measure("UgvSensorMenuStrip.Refresh"))
+            RefreshCore();
+    }
+
+    private void RefreshCore()
     {
         nextRefresh = Time.unscaledTime + AgeRefreshSeconds;
 

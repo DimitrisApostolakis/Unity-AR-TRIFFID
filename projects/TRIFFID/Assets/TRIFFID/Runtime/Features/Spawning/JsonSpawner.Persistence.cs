@@ -42,6 +42,12 @@ public partial class JsonSpawner
 
     public void SaveCurrentStateToPersistentStorage()
     {
+        using (FrameHitchMonitor.Measure("JsonSpawner.Save"))
+            SaveCurrentStateToPersistentStorageCore();
+    }
+
+    private void SaveCurrentStateToPersistentStorageCore()
+    {
         if (currentRootData == null)
         {
             TriffidLog.Warning("JsonSpawner", "Save skipped: no GeoJSON data is loaded.");

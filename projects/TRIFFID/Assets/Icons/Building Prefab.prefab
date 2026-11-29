@@ -17,7 +17,7 @@ GameObject:
   - component: {fileID: 8677964066751474214}
   - component: {fileID: 23174299569407075}
   m_Layer: 0
-  m_Name: Hole Prefab
+  m_Name: Building Prefab
   m_TagString: MapMarker
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -88,7 +88,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: ce37975ec492a9648b6785772aa69654, type: 3}
+  m_Sprite: {fileID: 21300000, guid: ca55b277276117c48b17ec6e2637fed1, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -452,6 +452,7 @@ MonoBehaviour:
   localMapPoint: {x: 0, y: 0, z: 0}
   floatAmplitude: 0.1
   floatFrequency: 0.2
+  geoUpdateInterval: 0.1
 --- !u!114 &23174299569407075
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -468,9 +469,17 @@ MonoBehaviour:
   pointID: '-'
   category: '-'
   source: '-'
+  behavior: '-'
+  lineColorHex: 
   latitude: 0
   longitude: 0
   altitude: 0
+  heightAboveSurface: 0
+  hasHeightAboveSurface: 0
+  heightSource: unavailable
+  heightStatus: no_surface
+  elevationUnresolved: 0
+  syncStatus: 
   confidence: 0
 --- !u!1 &3210400133035353823
 GameObject:

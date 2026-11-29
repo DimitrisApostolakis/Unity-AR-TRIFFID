@@ -147,6 +147,18 @@ public class UgvSensorSettings : ScriptableObject
     [Tooltip("Seconds a reading glows after a new alert for it arrives. Zero disables the glow.")]
     public float newAlertGlowSeconds = 2.5f;
 
+    [Header("Muting")]
+    [Tooltip("On: pressing a reading on the menu strip mutes it (no alert cards, no glow) and pressing it again unmutes it. The reading itself keeps updating.")]
+    public bool muteFromMenuStrip = true;
+    [Tooltip("On: muted readings stay muted after the app restarts. Off: every start begins with all readings unmuted.")]
+    public bool rememberMutedReadings = true;
+    [Tooltip("Plate colour of a reading while it is pointed at or pressed.")]
+    public Color cellHoverPlateColor = new Color(1f, 1f, 1f, 0.16f);
+    [Tooltip("Plate colour of a muted reading.")]
+    public Color cellMutedPlateColor = new Color(0f, 0f, 0f, 0.25f);
+    [Tooltip("Colour of the MUTED tag on a muted reading.")]
+    public Color mutedTagColor = new Color(0.62f, 0.67f, 0.70f);
+
     // The addresses in use: the local server's when useLocalServer is on.
     public string ThresholdsUrl { get { return useLocalServer ? localThresholdsUrl : thresholdsUrl; } }
     public string AlertsUrl { get { return useLocalServer ? localAlertsUrl : alertsUrl; } }

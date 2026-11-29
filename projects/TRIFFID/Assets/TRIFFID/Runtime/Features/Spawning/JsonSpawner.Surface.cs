@@ -37,6 +37,12 @@ public partial class JsonSpawner
 
     private bool TrySnapToSurface(Vector3 approximateWorldPos, Transform parentRef, out Vector3 snappedWorldPos)
     {
+        using (FrameHitchMonitor.Measure("JsonSpawner.SnapToSurface"))
+            return TrySnapToSurfaceCore(approximateWorldPos, parentRef, out snappedWorldPos);
+    }
+
+    private bool TrySnapToSurfaceCore(Vector3 approximateWorldPos, Transform parentRef, out Vector3 snappedWorldPos)
+    {
         snappedWorldPos = approximateWorldPos;
         Vector3 axis;
         float units;
@@ -442,6 +448,12 @@ public partial class JsonSpawner
     // what is displayed; the feature's GeoJSON geometry is not rewritten.
     public int ResolveUnresolvedElevations()
     {
+        using (FrameHitchMonitor.Measure("JsonSpawner.ResolveUnresolvedElevations"))
+            return ResolveUnresolvedElevationsCore();
+    }
+
+    private int ResolveUnresolvedElevationsCore()
+    {
         if (spawnInProgress || transformData == null || !enableSurfaceSnapFallback) return 0;
         Transform parentRef = mapTransform != null ? mapTransform : transform;
         var visited = new HashSet<Transform>();
@@ -483,6 +495,12 @@ public partial class JsonSpawner
     }
 
     private void PrepareSurfaceForSnap(ref bool activatedSurfaceForSnap)
+    {
+        using (FrameHitchMonitor.Measure("JsonSpawner.PrepareSurface"))
+            PrepareSurfaceForSnapCore(ref activatedSurfaceForSnap);
+    }
+
+    private void PrepareSurfaceForSnapCore(ref bool activatedSurfaceForSnap)
     {
         if (surfaceSnapTargetObject != null && autoActivateSurfaceForSnap && !surfaceSnapTargetObject.activeSelf)
         {
