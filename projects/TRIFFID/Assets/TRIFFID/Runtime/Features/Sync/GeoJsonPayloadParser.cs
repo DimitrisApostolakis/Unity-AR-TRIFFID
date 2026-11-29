@@ -14,6 +14,12 @@ public static class GeoJsonPayloadParser
 
     public static Root Parse(string json, out int droppedMissingClass)
     {
+        using (FrameHitchMonitor.Measure("Api.ParseGeoJson"))
+            return ParseCore(json, out droppedMissingClass);
+    }
+
+    private static Root ParseCore(string json, out int droppedMissingClass)
+    {
         droppedMissingClass = 0;
         if (string.IsNullOrWhiteSpace(json)) return null;
         JObject root = JsonConvert.DeserializeObject<JObject>(json,

@@ -36,14 +36,18 @@ public static class GeographicSurfaceQuery
             // configured collider for this synchronous query without changing
             // its mesh or activating its loading behaviour. Restore before any
             // frame/physics step can observe a changed interaction setting.
-            if (temporarilyEnabled) target.enabled = true;
-            Physics.SyncTransforms();
+            using (FrameHitchMonitor.Measure("SurfaceQuery.EnableCollider+Sync"))
+            {
+                if (temporarilyEnabled) target.enabled = true;
+                Physics.SyncTransforms();
+            }
             if (Cast(target, marker + up * startDistance, -up, rayDistance, mask, out surface)) return true;
             return Cast(target, marker - up * startDistance, up, rayDistance, mask, out surface);
         }
         finally
         {
-            if (temporarilyEnabled && target != null) target.enabled = false;
+            using (FrameHitchMonitor.Measure("SurfaceQuery.DisableCollider"))
+                if (temporarilyEnabled && target != null) target.enabled = false;
         }
     }
 
@@ -59,13 +63,17 @@ public static class GeographicSurfaceQuery
         bool temporarilyEnabled = target != null && !target.enabled;
         try
         {
-            if (temporarilyEnabled) target.enabled = true;
-            Physics.SyncTransforms();
+            using (FrameHitchMonitor.Measure("SurfaceQuery.EnableCollider+Sync"))
+            {
+                if (temporarilyEnabled) target.enabled = true;
+                Physics.SyncTransforms();
+            }
             return Cast(target, marker + up * startDistance, -up, rayDistance, mask, out surface);
         }
         finally
         {
-            if (temporarilyEnabled && target != null) target.enabled = false;
+            using (FrameHitchMonitor.Measure("SurfaceQuery.DisableCollider"))
+                if (temporarilyEnabled && target != null) target.enabled = false;
         }
     }
 
@@ -88,17 +96,27 @@ public static class GeographicSurfaceQuery
         bool temporarilyEnabled = target != null && !target.enabled;
         try
         {
-            if (temporarilyEnabled) target.enabled = true;
-            Physics.SyncTransforms();
+            using (FrameHitchMonitor.Measure("SurfaceQuery.EnableCollider+Sync"))
+            {
+                if (temporarilyEnabled) target.enabled = true;
+                Physics.SyncTransforms();
+            }
             return CastPrepared(target, ray, distance, mask, out hit);
         }
         finally
         {
-            if (temporarilyEnabled && target != null) target.enabled = false;
+            using (FrameHitchMonitor.Measure("SurfaceQuery.DisableCollider"))
+                if (temporarilyEnabled && target != null) target.enabled = false;
         }
     }
 
     private static bool CastPrepared(Collider target, Ray ray, float distance, LayerMask mask, out RaycastHit result)
+    {
+        using (FrameHitchMonitor.Measure("SurfaceQuery.Raycast"))
+            return CastPreparedCore(target, ray, distance, mask, out result);
+    }
+
+    private static bool CastPreparedCore(Collider target, Ray ray, float distance, LayerMask mask, out RaycastHit result)
     {
         result = default;
         if (target != null)

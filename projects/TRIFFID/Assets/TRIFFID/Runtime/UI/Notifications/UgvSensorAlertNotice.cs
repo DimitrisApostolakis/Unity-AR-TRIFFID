@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 // Shows a card for every alert UgvSensorMonitor finds to be newer than the
@@ -6,7 +7,8 @@ using UnityEngine;
 // oldest first; TriffidNotification keeps them in line. When more arrive than
 // UgvSensorSettings allows per check, only the newest are shown and the last
 // card says how many were left out. Whether the cards are quiet, and their
-// colour, also come from UgvSensorSettings.
+// colour, also come from UgvSensorSettings. Readings muted on the menu strip
+// (UgvSensorMute) show no cards.
 //
 //   TEMPERATURE ALERT
 //   31.5 °C, limit 29.0 °C
@@ -27,12 +29,17 @@ public static class UgvSensorAlertNotice
         if (!settings.showAlertNotifications || batch == null || batch.alerts.Count == 0)
             return;
 
-        int total = batch.alerts.Count;
+        // Readings muted on the menu strip produce no cards.
+        List<UgvSensorAlert> alerts = batch.alerts.FindAll(a => !UgvSensorMute.IsMuted(a.sensor));
+        int total = alerts.Count;
+        if (total == 0)
+            return;
+
         int shown = Mathf.Min(total, Mathf.Max(1, settings.maxAlertCardsPerCheck));
 
         for (int i = total - shown; i < total; i++)
         {
-            UgvSensorAlert alert = batch.alerts[i];
+            UgvSensorAlert alert = alerts[i];
             UgvSensorDefinition definition = settings.Find(alert.sensor);
 
             string title = UgvSensorText.Name(definition, alert.sensor) + " alert";

@@ -12,3 +12,68 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bf8cbda410db476c8d69bb6723866dd2, type: 3}
   m_Name: TriffidVisualSettings
   m_EditorClassIdentifier: 
+  polygonFills: 1
+  menuCellLayout: 1
+  colorMenuCaptions: 1
+  infoPanelStyling: 1
+  nameSpeechHints: 1
+  classes:
+  - className: fire
+    group: 1
+  - className: smoke
+    group: 1
+  - className: citizen
+    group: 3
+  - className: animal
+    group: 3
+  - className: ugv
+    group: 4
+  - className: building
+    group: 0
+  - className: mud
+    group: 2
+  - className: water
+    group: 2
+  - className: debris
+    group: 2
+  - className: barrel
+    group: 2
+  - className: barrier
+    group: 2
+  activeHazard: {r: 1, g: 0.36, b: 0.3, a: 1}
+  obstacle: {r: 1, g: 0.77, b: 0.24, a: 1}
+  life: {r: 0.29, g: 0.87, b: 0.5, a: 1}
+  asset: {r: 0.22, g: 0.88, b: 1, a: 1}
+  neutral: {r: 0.9, g: 0.95, b: 0.96, a: 1}
+  responderPathColor: {r: 1, g: 0.55, b: 0.1, a: 1}
+  ugvPathColor: {r: 0.22, g: 0.88, b: 1, a: 1}
+  footprintRingRadius: 0.22
+  footprintRingWidth: 0.08
+  footprintFocusRingWidth: 0.14
+  footprintDotRadius: 0.1
+  footprintStemWidth: 0.06
+  footprintFocusScale: 1.12
+  overrideIconBob: 0
+  iconBobAmplitude: 0.1
+  iconBobFrequency: 0.2
+  pulseGroundWaves: 1
+  pulseWaveSeconds: 1.6
+  pulseWaveReach: 3
+  pulseHaloAlpha: 0.45
+  overrideHalo: 0
+  haloSeconds: 1.4
+  haloMaxScale: 75
+  lineSelectionGlow: 1
+  lineGlowWidth: 3.5
+  lineGlowAlpha: 0.45
+  lineGlowSeconds: 1.6
+  polygonSelectedFillBoost: 0.15
+  polygonFillAlpha: 0.2
+  lineCornerVertices: 4
+  cellIconSize: {x: 20, y: 20}
+  cellIconPosition: {x: 0, y: 3.5}
+  cellCaptionPosition: {x: 0, y: -11.5}
+  cellCheckboxPosition: {x: 10.5, y: 10.5}
+  cellCheckboxScale: 0.5
+  cellOffIconAlpha: 0.35
+  cellOffCaptionAlpha: 0.6

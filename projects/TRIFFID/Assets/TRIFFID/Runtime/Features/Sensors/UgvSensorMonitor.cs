@@ -316,8 +316,11 @@ public sealed class UgvSensorMonitor : MonoBehaviour
 
     private void WriteLastSeenId(long id)
     {
-        PlayerPrefs.SetString(LastSeenIdKey, id.ToString());
-        PlayerPrefs.Save();
+        using (FrameHitchMonitor.Measure("UgvSensors.SaveLastSeenId"))
+        {
+            PlayerPrefs.SetString(LastSeenIdKey, id.ToString());
+            PlayerPrefs.Save();
+        }
     }
 
     // For testing: the next check then treats the latest alert as unseen.

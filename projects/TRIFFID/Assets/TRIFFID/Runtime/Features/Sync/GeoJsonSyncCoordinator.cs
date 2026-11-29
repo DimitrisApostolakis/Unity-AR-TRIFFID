@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -125,6 +127,31 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
         public bool hasExternalUpdates;
     }
 
+    // Result of a local snapshot read done off the main thread. stale: the
+    // read succeeded but a local edit, save or file replacement happened
+    // meanwhile, so the snapshot must not be used; try again later.
+    private sealed class ReadJob
+    {
+        public bool ok;
+        public bool stale;
+        public Root root;
+    }
+
+    // Result of work done off the main thread; error is what it threw.
+    private sealed class Job<T>
+    {
+        public T value;
+        public Exception error;
+    }
+
+    private sealed class MergeResult
+    {
+        public bool merged;
+        public bool contentChanged;
+        public HashSet<string> previousIds;
+        public string error;
+    }
+
     private void Awake()
     {
         if (jsonSpawner == null) jsonSpawner = GetComponent<JsonSpawner>();
@@ -218,8 +245,13 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
                 lastLocalChangeUtc = DateTime.UtcNow;
             }
             if (!NeedsLocalInspection()) continue;
-            Root local;
-            if (!Read(out local)) continue;
+            // Reading, comparing and merging the snapshot are plain data work
+            // and run off the main thread, so they never stall a frame. Each
+            // result is checked against the current local version before use.
+            ReadJob read = new ReadJob();
+            yield return ReadOffMainThread(read);
+            if (!read.ok) continue;
+            Root local = read.root;
             // A durable snapshot can already match the server while a fresh
             // scene has no feature objects. Restore the backup independently
             // of whether a later GET changes its content, also while offline.
@@ -229,10 +261,21 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
                 if (IsLocalBusy()) continue;
             }
             int version = jsonSpawner.LocalPersistenceVersion;
-            string before = JsonConvert.SerializeObject(local);
-            if (restorePendingState) GeoJsonOutbox.RestoreAfterRestart(local);
-            GeoJsonOutbox.CaptureChanges(local, DateTime.UtcNow, updateDebounceSeconds);
-            if (before != JsonConvert.SerializeObject(local) && !Commit(local, version, false)) continue;
+            bool restore = restorePendingState;
+            DateTime captureTime = DateTime.UtcNow;
+            double debounce = updateDebounceSeconds;
+            Job<bool> capture = new Job<bool>();
+            yield return RunOffMainThread(() =>
+            {
+                string before = JsonConvert.SerializeObject(local);
+                if (restore) GeoJsonOutbox.RestoreAfterRestart(local);
+                GeoJsonOutbox.CaptureChanges(local, captureTime, debounce);
+                return before != JsonConvert.SerializeObject(local);
+            }, capture);
+            // Fail exactly as the former main-thread code did.
+            if (capture.error != null) ExceptionDispatchInfo.Capture(capture.error).Throw();
+            // Commit refuses a snapshot older than the current local version.
+            if (capture.value && !Commit(local, version, false)) continue;
             restorePendingState = false;
 
             GeoJsonPendingEdit candidate = GeoJsonOutbox.Next(local, DateTime.UtcNow);
@@ -281,24 +324,29 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
             }
             if (IsLocalBusy() || version != jsonSpawner.LocalPersistenceVersion)
             { refreshRequested = true; continue; }
-            if (!Read(out local)) continue;
-            string originalFeatures = JsonConvert.SerializeObject(local.features);
-            HashSet<string> previousIds = new HashSet<string>(local.features.Where(f => f != null).Select(f => f.id), StringComparer.OrdinalIgnoreCase);
-            bool merged = false;
-            string mergeError = null;
-            try
-            {
-                if (deduplicateFetchedFeatures) RemoveIdenticalDuplicates(fetch.root);
-                merged = GeoJsonOutbox.MergeRemote(local, fetch.root);
-            }
-            catch (Exception ex) { mergeError = ex.Message; }
-            if (mergeError != null)
+            read = new ReadJob();
+            yield return ReadOffMainThread(read);
+            if (read.stale) { refreshRequested = true; continue; }
+            if (!read.ok) continue;
+            local = read.root;
+            Root remote = fetch.root;
+            bool dedupe = deduplicateFetchedFeatures;
+            Job<MergeResult> merge = new Job<MergeResult>();
+            yield return RunOffMainThread(() => MergeOffMainThread(local, remote, dedupe), merge);
+            if (merge.error != null) ExceptionDispatchInfo.Capture(merge.error).Throw();
+            if (merge.value.error != null)
             {
                 remoteSnapshotRequired = true;
-                NotifyStatus("Server comparison failed. Local backup retained: " + mergeError);
+                NotifyStatus("Server comparison failed. Local backup retained: " + merge.value.error);
                 continue;
             }
-            bool contentChanged = originalFeatures != JsonConvert.SerializeObject(local.features);
+            // A local edit during the merge: the merged snapshot is stale and
+            // Commit would refuse it; fetch again instead of reporting a failure.
+            if (version != jsonSpawner.LocalPersistenceVersion)
+            { refreshRequested = true; continue; }
+            bool merged = merge.value.merged;
+            bool contentChanged = merge.value.contentChanged;
+            HashSet<string> previousIds = merge.value.previousIds;
             bool initializeScene = !jsonSpawner.HasLoadedFeatureCollection;
             if ((merged || initializeScene) && !Commit(local, version, contentChanged || initializeScene))
             { remoteSnapshotRequired = true; continue; }
@@ -313,7 +361,10 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
             if (contentChanged && resetArUpdatedAfterRemoteRefresh) yield return NotifyServerOfRemoteRefresh();
             if (contentChanged || IsLocalBusy()) continue;
 
-            if (!Read(out local)) continue;
+            read = new ReadJob();
+            yield return ReadOffMainThread(read);
+            if (!read.ok) continue;
+            local = read.root;
             candidate = GeoJsonOutbox.Next(local, DateTime.UtcNow);
             if (candidate == null) { ReportPending(local); continue; }
             if (candidate.kind != "delete" && !ValidForSend(candidate.payload))
@@ -341,7 +392,11 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
             while (!recorded && isActiveAndEnabled)
             {
                 if (IsLocalBusy()) { yield return null; continue; }
-                if (!Read(out local)) break;
+                read = new ReadJob();
+                yield return ReadOffMainThread(read);
+                if (read.stale) { yield return null; continue; }
+                if (!read.ok) break;
+                local = read.root;
                 version = jsonSpawner.LocalPersistenceVersion;
                 if (write.ok) GeoJsonOutbox.Acknowledge(local, candidate, write.remoteId ?? remoteId);
                 else GeoJsonOutbox.Fail(local, candidate, write.message, maxRetries, retryBaseDelaySeconds, retryMaxDelaySeconds, DateTime.UtcNow);
@@ -397,6 +452,12 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
 
     private bool Read(out Root root)
     {
+        using (FrameHitchMonitor.Measure("Sync.ReadLocal"))
+            return ReadCore(out root);
+    }
+
+    private bool ReadCore(out Root root)
+    {
         root = null;
         try
         {
@@ -408,25 +469,117 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
             long length = exists ? file.Length : 0L;
             DateTime writeUtc = exists ? file.LastWriteTimeUtc : DateTime.MinValue;
             int version = jsonSpawner.LocalPersistenceVersion;
-            if (!exists)
-            {
-                root = new Root { features = new List<Feature>() };
-                GeoJsonOutbox.Initialize(root, false);
-            }
-            else
-            {
-                root = JsonConvert.DeserializeObject<Root>(File.ReadAllText(saveFileAbsolutePath));
-                localSnapshotReadCount++;
-                if (root == null) throw new InvalidDataException("Local GeoJSON is empty.");
-                GeoJsonOutbox.Initialize(root, true);
-            }
+            root = ParseLocalSnapshot(saveFileAbsolutePath, exists);
+            if (exists) localSnapshotReadCount++;
             ObserveLocalSnapshot(root, saveFileAbsolutePath, exists, length, writeUtc, version);
             return true;
         }
         catch (Exception ex) { NotifyStatus("Cannot read local edits: " + ex.Message); return false; }
     }
 
+    // The same read as ReadCore, with the file read and parse on a worker
+    // thread. The metadata and version are taken before the read, as there;
+    // if any of them changed by the time the parse is done, the snapshot is
+    // reported stale instead of observed, so no caller ever works on data
+    // older than the version it then commits against.
+    private IEnumerator ReadOffMainThread(ReadJob job)
+    {
+        string path;
+        bool exists;
+        long length;
+        DateTime writeUtc;
+        int version;
+        try
+        {
+            path = jsonSpawner.GetResolvedSaveFilePath();
+            saveFileAbsolutePath = path;
+            FileInfo file = new FileInfo(path);
+            exists = file.Exists;
+            length = exists ? file.Length : 0L;
+            writeUtc = exists ? file.LastWriteTimeUtc : DateTime.MinValue;
+            version = jsonSpawner.LocalPersistenceVersion;
+        }
+        catch (Exception ex) { NotifyStatus("Cannot read local edits: " + ex.Message); yield break; }
+
+        Job<Root> parse = new Job<Root>();
+        yield return RunOffMainThread(() => ParseLocalSnapshot(path, exists), parse);
+        if (parse.error != null) { NotifyStatus("Cannot read local edits: " + parse.error.Message); yield break; }
+        if (exists) localSnapshotReadCount++;
+
+        if (jsonSpawner.LocalPersistenceVersion != version || jsonSpawner.HasPendingLocalPersistence ||
+            !FileStillMatches(path, exists, length, writeUtc))
+        {
+            job.stale = true;
+            yield break;
+        }
+
+        ObserveLocalSnapshot(parse.value, path, exists, length, writeUtc, version);
+        job.root = parse.value;
+        job.ok = true;
+    }
+
+    private static bool FileStillMatches(string path, bool exists, long length, DateTime writeUtc)
+    {
+        try
+        {
+            FileInfo file = new FileInfo(path);
+            if (file.Exists != exists) return false;
+            return !exists || (file.Length == length && file.LastWriteTimeUtc == writeUtc);
+        }
+        catch { return false; }
+    }
+
+    // Worker-thread safe: plain file and JSON work, no Unity objects.
+    private static Root ParseLocalSnapshot(string path, bool exists)
+    {
+        Root root;
+        if (!exists)
+        {
+            root = new Root { features = new List<Feature>() };
+            GeoJsonOutbox.Initialize(root, false);
+            return root;
+        }
+        root = JsonConvert.DeserializeObject<Root>(File.ReadAllText(path));
+        if (root == null) throw new InvalidDataException("Local GeoJSON is empty.");
+        GeoJsonOutbox.Initialize(root, true);
+        return root;
+    }
+
+    // Worker-thread safe. local and remote are fresh copies that nothing else
+    // touches while this runs. A merge failure is returned, not thrown, as the
+    // main-thread version reported it.
+    private static MergeResult MergeOffMainThread(Root local, Root remote, bool dedupe)
+    {
+        MergeResult result = new MergeResult();
+        string originalFeatures = JsonConvert.SerializeObject(local.features);
+        result.previousIds = new HashSet<string>(local.features.Where(f => f != null).Select(f => f.id), StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (dedupe) RemoveIdenticalDuplicates(remote);
+            result.merged = GeoJsonOutbox.MergeRemote(local, remote);
+        }
+        catch (Exception ex) { result.error = ex.Message; return result; }
+        result.contentChanged = originalFeatures != JsonConvert.SerializeObject(local.features);
+        return result;
+    }
+
+    // Runs work on a worker thread; the coroutine resumes once it is done.
+    private static IEnumerator RunOffMainThread<T>(Func<T> work, Job<T> job)
+    {
+        Task<T> task = Task.Run(work);
+        while (!task.IsCompleted) yield return null;
+        if (task.IsFaulted) job.error = task.Exception.InnerException ?? task.Exception;
+        else if (task.IsCanceled) job.error = new TaskCanceledException(task);
+        else job.value = task.Result;
+    }
+
     private bool Commit(Root root, int expectedVersion, bool respawn)
+    {
+        using (FrameHitchMonitor.Measure("Sync.Commit"))
+            return CommitCore(root, expectedVersion, respawn);
+    }
+
+    private bool CommitCore(Root root, int expectedVersion, bool respawn)
     {
         try
         {
@@ -560,6 +713,12 @@ public class GeoJsonSyncCoordinator : MonoBehaviour
     }
 
     private bool HasActiveManipulation()
+    {
+        using (FrameHitchMonitor.Measure("Sync.FindManipulatedIcons"))
+            return HasActiveManipulationCore();
+    }
+
+    private bool HasActiveManipulationCore()
     {
         // Even forced refresh must not replace an actively dragged marker.
         FloatingIcon[] icons = FindObjectsByType<FloatingIcon>(FindObjectsSortMode.None);

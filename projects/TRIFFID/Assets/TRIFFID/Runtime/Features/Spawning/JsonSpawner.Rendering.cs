@@ -847,7 +847,7 @@ public partial class JsonSpawner
 
     public void FilterDebris(bool isVisible) => SetCategoryVisibility("debris", isVisible);
 
-    public void FilterHoles(bool isVisible)  => SetCategoryVisibility("holes", isVisible);
+    public void FilterBuildings(bool isVisible) => SetCategoryVisibility("building", isVisible);
 
     public void FilterBarrels(bool isVisible) => SetCategoryVisibility("barrel", isVisible);
 

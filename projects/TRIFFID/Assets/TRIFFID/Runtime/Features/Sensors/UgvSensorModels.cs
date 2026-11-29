@@ -101,6 +101,12 @@ public static class UgvSensorPayloadParser
     // {"total":158,"thresholds":{...},"alerts":[{...},...]}
     public static bool TryParseAlerts(string json, out UgvSensorAlertPage page)
     {
+        using (FrameHitchMonitor.Measure("UgvSensors.ParseAlerts"))
+            return TryParseAlertsCore(json, out page);
+    }
+
+    private static bool TryParseAlertsCore(string json, out UgvSensorAlertPage page)
+    {
         page = null;
         JObject root = Parse(json) as JObject;
         if (root == null)

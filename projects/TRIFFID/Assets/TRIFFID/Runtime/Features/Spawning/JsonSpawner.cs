@@ -83,6 +83,7 @@ public partial class JsonSpawner : MonoBehaviour
     {
         long started = Stopwatch.GetTimestamp();
         UnityEngine.Profiling.Profiler.BeginSample(name);
+        using (FrameHitchMonitor.Measure(name))
         try { action(); }
         finally { UnityEngine.Profiling.Profiler.EndSample(); }
         return (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency;
@@ -279,6 +280,12 @@ public partial class JsonSpawner : MonoBehaviour
     [ContextMenu("1. Spawn From Json")]
     public void SpawnFromJson()
     {
+        using (FrameHitchMonitor.Measure("JsonSpawner.SpawnFromJson"))
+            SpawnFromJsonCore();
+    }
+
+    private void SpawnFromJsonCore()
+    {
         if (spawnInProgress)
         {
             spawnQueued = true;
@@ -360,6 +367,12 @@ public partial class JsonSpawner : MonoBehaviour
     }
 
     public bool SpawnLatestMqttIcon(MqttLatestResponse response)
+    {
+        using (FrameHitchMonitor.Measure("JsonSpawner.LatestMqttIcon"))
+            return SpawnLatestMqttIconCore(response);
+    }
+
+    private bool SpawnLatestMqttIconCore(MqttLatestResponse response)
     {
         if (response?.message == null || !response.message.latitude.HasValue || !response.message.longitude.HasValue)
         {
