@@ -51,6 +51,10 @@ public partial class JsonSpawner : MonoBehaviour
     [Tooltip("Maps GeoJSON class names to the prefabs used for single-point features.")]
     public List<PrefabEntry> prefabEntries;
 
+    [Header("Scenario Objects")]
+    [Tooltip("Objects placed by hand in the scene, such as the realistic fire and debris of the user study. Each is shown only while the GeoJSON has a feature whose class is the entry's name, so the server switches them on and off. Those features are not drawn as POIs.")]
+    public List<ScenarioObjectEntry> scenarioObjects = new List<ScenarioObjectEntry>();
+
     [Header("UI References")]
     [Tooltip("Optional information panel that receives registrations for spawned annotation markers.")]
     public PointInfoPanel infoPanel;
@@ -201,6 +205,9 @@ public partial class JsonSpawner : MonoBehaviour
 
     private void Awake()
     {
+        // Before the rotation aligner turns the map in Start.
+        AttachScenarioObjectsToMap();
+
         if (string.IsNullOrWhiteSpace(geoJsonPath))
             TriffidLog.Error("JsonSpawner", "GeoJSON input path is empty.", this);
 
@@ -339,6 +346,7 @@ public partial class JsonSpawner : MonoBehaviour
                 colorIndex++;
             }
             TriffidLog.Info("JsonSpawner", $"Spawned {nodeMappings.Count} coordinate node(s).");
+            ApplyScenarioObjects(currentRootData.features);
 
             // SetAllColliders(true);
             ApplyColliderStateToSpawnedObjects(collidersDesiredActive, false);

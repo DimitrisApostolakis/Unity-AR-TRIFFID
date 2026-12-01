@@ -326,6 +326,8 @@ public partial class JsonSpawner
     {
         if (geom == null) return;
 
+        if (IsScenarioObjectFeature(feature)) return;
+
         if (geom.type == "GeometryCollection")
         {
             if (geom.geometries != null)
